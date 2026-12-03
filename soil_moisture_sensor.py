@@ -9,8 +9,21 @@ Câblage type (Raspberry Pi 3) :
     - DO  -> Broche 7 (GPIO 4)
 """
 
-import gpiozero
-from gpiozero.pins.mock import MockFactory
+try:
+    import gpiozero
+    from gpiozero.pins.mock import MockFactory
+except ImportError:
+    gpiozero = None
+    MockFactory = None
+
+
+class _SimulatedInputDevice:
+    """Repli logiciel si gpiozero n'est pas installé (mode test hors RPi)."""
+
+    def __init__(self, pin, pull_up=False):
+        self.pin = pin
+        self.pull_up = pull_up
+        self.value = 1 if pull_up else 0
 
 
 class SoilMoistureSensor:
@@ -45,17 +58,36 @@ class SoilMoistureSensor:
         self.device = None
 
         if self.debug is None:
-            try:
-                self.device = gpiozero.DigitalInputDevice(
-                    self.pin, pull_up=self.pull_up
-                )
-            except Exception:
-                if not self.mock_on_fail:
-                    raise
-                gpiozero.Device.pin_factory = MockFactory()
-                self.device = gpiozero.DigitalInputDevice(
-                    self.pin, pull_up=self.pull_up
-                )
+            self._init_device()
+
+    def _init_device(self):
+        if gpiozero is None:
+            if not self.mock_on_fail:
+                raise ImportError("gpiozero est requis lorsque mock_on_fail=False")
+            self.device = _SimulatedInputDevice(self.pin, pull_up=self.pull_up)
+            return
+
+        try:
+            self.device = gpiozero.DigitalInputDevice(
+                self.pin, pull_up=self.pull_up
+            )
+        except Exception:
+            if not self.mock_on_fail:
+                raise
+            gpiozero.Device.pin_factory = MockFactory()
+            self.device = gpiozero.DigitalInputDevice(
+                self.pin, pull_up=self.pull_up
+            )
+
+    @property
+    def is_simulated(self):
+        if self.debug is not None:
+            return True
+        if isinstance(self.device, _SimulatedInputDevice):
+            return True
+        if MockFactory is not None and gpiozero is not None:
+            return isinstance(gpiozero.Device.pin_factory, MockFactory)
+        return False
 
     def measure(self):
         """Lit l'état du seuil numérique et renvoie le pourcentage sensor_value."""
@@ -69,6 +101,9 @@ class SoilMoistureSensor:
                 self.is_dry = self.percent < 50.0
                 self.raw = int(self.is_dry if self.dry_when_high else not self.is_dry)
             return {"sensor_value": self.percent}
+
+        if self.device is None:
+            self._init_device()
 
         self.raw = int(self.device.value)
         self.is_dry = (self.raw == 1) if self.dry_when_high else (self.raw == 0)
@@ -84,6 +119,7 @@ class SoilMoistureSensor:
             "is_dry": self.is_dry,
             "raw": self.raw,
             "pin": self.pin,
+            "simulated": self.is_simulated,
         }
 
     def __str__(self):

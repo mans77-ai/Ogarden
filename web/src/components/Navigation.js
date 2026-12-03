@@ -7,21 +7,57 @@ import Nav from 'react-bootstrap/Nav';
 import Form from 'react-bootstrap/Form';
 import Container from 'react-bootstrap/Container';
 
-export default function Navigation() {
-  const [isValveOn, setIsValveOn] = useState(false);
+export default function Navigation({ isValveOn: controlledValveOn, onValveChange, onError }) {
+  const [localValveOn, setLocalValveOn] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  const isControlled = typeof controlledValveOn === 'boolean';
+  const isValveOn = isControlled ? controlledValveOn : localValveOn;
 
   useEffect(() => {
-    fetch('/api/valve').then(res => res.json()).then(data => {
-      setIsValveOn(data.isValveOn);
-      console.log(data);
-    });
-  }, []);
+    if (isControlled) return;
+    fetch('/api/valve')
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        setLocalValveOn(Boolean(data.isValveOn));
+      })
+      .catch(err => {
+        console.error('Erreur lecture /api/valve:', err);
+      });
+  }, [isControlled]);
 
   const onSwitchAction = () => {
-    const cmd = !isValveOn ? "on" : "off";
-    fetch('/api/valve/' + cmd).then(res => res.json()).then(data => {
-      setIsValveOn(data.isValveOn);
-    });
+    if (pending) return;
+    setPending(true);
+    const cmd = !isValveOn ? 'on' : 'off';
+    fetch('/api/valve/' + cmd, { method: 'POST' })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        return data;
+      })
+      .then(data => {
+        const nextState = Boolean(data.isValveOn);
+        if (onValveChange) {
+          onValveChange(nextState);
+        } else {
+          setLocalValveOn(nextState);
+        }
+      })
+      .catch(err => {
+        console.error('Erreur commande vanne:', err);
+        if (onError) {
+          onError(`L'API de la vanne ne répond pas (/api/valve/${cmd}) : ${err.message}`);
+        }
+      })
+      .finally(() => {
+        setPending(false);
+      });
   };
 
   return (
@@ -33,7 +69,7 @@ export default function Navigation() {
             width="30"
             height="30"
             className="d-inline-block align-top"
-            style={{ "paddingRight": 10 }}
+            style={{ paddingRight: 10 }}
             alt=""
           />
           Ogarden
@@ -45,9 +81,10 @@ export default function Navigation() {
               <Form>
                 <Form.Check
                   id="switch-1"
-                  type="checkbox"
-                  label="Contrôle de la vanne"
+                  type="switch"
+                  label={isValveOn ? 'Vanne ouverte (test manuel)' : 'Contrôle de la vanne (fermée)'}
                   checked={isValveOn}
+                  disabled={pending}
                   onChange={onSwitchAction}
                 />
               </Form>

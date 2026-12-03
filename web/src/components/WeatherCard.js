@@ -43,7 +43,7 @@ export default function WeatherCard({ data }) {
           <Card.Title>
             {Intl.DateTimeFormat('fr-FR', format).format(d.date)}
           </Card.Title>
-          <Card.Text>
+          <Card.Text as="div">
             <Container>
               <Row xs={1} sm={2} md={3} lg={4}>
                 <Col>

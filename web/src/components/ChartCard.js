@@ -6,25 +6,26 @@ import Card from 'react-bootstrap/Card';
 
 export default function ChartCard({ log }) {
 
-  const temperature = [];
-  log.map(l => temperature.push(l.ave_temperature));
+  const temperature = log.map(l => l.ave_temperature);
+  const water = log.map(l => l.water_amount);
+  const dates = log.map(l => new Date(l.isodatetime));
 
-  const water = [];
-  log.map(l => water.push(l.water_amount));
+  const timeFormatter = new Intl.DateTimeFormat('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const labels = dates.map(d => (Number.isNaN(d.getTime()) ? '' : timeFormatter.format(d)));
 
-  const dates = [];
-  log.map(l => dates.push(new Date(l.isodatetime)));
+  const daysAgo = dates
+    .map(d => (Date.now() - d.getTime()) / 1000 / 60 / 60 / 24)
+    .filter(n => Number.isFinite(n) && n >= 0);
 
-  const days_ago = [];
-  dates.map(d => days_ago.push((Date.now() - d) / 1000 / 60 / 60 / 24));
-
-  const days_ago_fixed = [];
-  days_ago.map(d => days_ago_fixed.push(Number.parseFloat(d).toPrecision(3)));
-
-  const maxDays = days_ago_fixed.length > 0 ? Math.round(Math.max(...days_ago_fixed)) : 0;
+  const maxDays = daysAgo.length > 0 ? Math.max(1, Math.ceil(Math.max(...daysAgo))) : 0;
 
   const data = {
-    labels: days_ago_fixed,
+    labels,
     datasets: [
       {
         label: 'Température prévue',
@@ -33,7 +34,7 @@ export default function ChartCard({ log }) {
         yAxisID: 'yAxisTemp',
       },
       {
-        label: "Eau appliquée",
+        label: 'Eau appliquée',
         data: water,
         borderColor: '#006cff',
         yAxisID: 'yAxisWater',
@@ -67,14 +68,24 @@ export default function ChartCard({ log }) {
   };
 
   return (
-    <div style={{ 'marginTop': '0.7rem' }}>
+    <div style={{ marginTop: '0.7rem' }}>
       <Card>
         <Card.Body>
           <Card.Title>
-            <span>{maxDays} derniers jours</span>
+            <span>
+              {log.length > 0
+                ? `${maxDays} dernier${maxDays > 1 ? 's' : ''} jour${maxDays > 1 ? 's' : ''}`
+                : 'Graphique météo & arrosage'}
+            </span>
           </Card.Title>
-          <Card.Text>
-            <Line data={data} options={options} />
+          <Card.Text as="div">
+            {log.length === 0 ? (
+              <p className="text-muted mb-0">
+                Aucune donnée enregistrée pour le moment. Lancez une évaluation d'arrosage pour afficher la courbe.
+              </p>
+            ) : (
+              <Line data={data} options={options} />
+            )}
           </Card.Text>
         </Card.Body>
       </Card>

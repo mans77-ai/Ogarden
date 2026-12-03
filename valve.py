@@ -1,7 +1,26 @@
-import gpiozero
-from gpiozero.pins.mock import MockFactory
+try:
+    import gpiozero
+    from gpiozero.pins.mock import MockFactory
+except ImportError:
+    gpiozero = None
+    MockFactory = None
 from datetime import datetime
 from time import sleep
+
+
+class _SimulatedOutputDevice:
+    """Repli logiciel si gpiozero n'est pas installé (mode test hors RPi)."""
+
+    def __init__(self, pin, active_high=False):
+        self.pin = pin
+        self.active_high = active_high
+        self.value = 0
+
+    def on(self):
+        self.value = 1
+
+    def off(self):
+        self.value = 0
 
 
 class Valve:
@@ -32,6 +51,14 @@ class Valve:
         self.relay_pin = relay_pin
         self.active_high = active_high
         self.debug = debug
+
+        if gpiozero is None:
+            if not mock_on_fail:
+                raise ImportError("gpiozero est requis lorsque mock_on_fail=False")
+            if self.debug:
+                print(f"{datetime.now()} | gpiozero absent. Utilisation du mode simulé.")
+            self.relay = _SimulatedOutputDevice(relay_pin, active_high=active_high)
+            return
 
         try:
             self.relay = gpiozero.DigitalOutputDevice(

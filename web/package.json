@@ -16,10 +16,10 @@
     "web-vitals": "^1.0.1"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "start-api": "cd api && ../../venv/bin/flask run --host=0.0.0.0 --no-debugger",
-    "build": "react-scripts build",
-    "test": "react-scripts test",
+    "start": "node scripts/run-react-scripts.js start",
+    "start-api": "node scripts/start-api.js",
+    "build": "node scripts/run-react-scripts.js build",
+    "test": "node scripts/run-react-scripts.js test",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {
